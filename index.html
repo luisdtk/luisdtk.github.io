@@ -206,9 +206,9 @@
 
   <div class="hero reveal" style="animation-delay:.08s">
     <canvas id="field"></canvas>
-    <span class="corner tl">fig.01 — ascii torus</span>
+    <span class="corner tl">fig.01 — kitsune</span>
     <span class="corner tr" id="fps">—</span>
-    <span class="corner bl">move the cursor</span>
+    <span class="corner bl">move · click</span>
     <span class="corner br" id="coords">x 0.00 y 0.00</span>
   </div>
 
@@ -311,91 +311,190 @@ tick(); setInterval(tick, 1000);
   }
 })();
 
-(function field() {
+(function kitsune() {
   const cv = document.getElementById("field");
   const ctx = cv.getContext("2d");
   const fpsEl = document.getElementById("fps");
   const coordsEl = document.getElementById("coords");
-  const chars = " .,-~:;=!*#$@";
-  let W, H, cols, rows, cw, ch, dpr;
-  let mx = 0, my = 0, tx = 0, ty = 0;
+  const GW = 80, CX = 40;
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => v / 16);
+  let W, H, cell, cols, rows, oy, ox, ids, shade;
 
   function resize() {
-    dpr = Math.min(devicePixelRatio || 1, 2);
+    const dpr = Math.min(devicePixelRatio || 1, 2);
     const r = cv.getBoundingClientRect();
     W = r.width; H = r.height;
     cv.width = W * dpr; cv.height = H * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    cw = 6.2; ch = 10;
-    cols = Math.floor(W / cw); rows = Math.floor(H / ch);
-    ctx.font = "500 10px 'JetBrains Mono', monospace";
-    ctx.textBaseline = "top";
+    cell = Math.max(3, Math.floor(W / GW)); cols = GW; rows = Math.floor(H / cell);
+    ox = Math.floor((W - cols * cell) / 2);
+    oy = Math.max(0, Math.floor((rows - 35) / 2));
+    ids = new Uint8Array(cols * rows);
+    shade = new Float32Array(cols * rows);
   }
   resize(); addEventListener("resize", resize);
 
+  let tx = 0, ty = 0, mx = 0, my = 0, energy = 0, yipUntil = 0;
   cv.addEventListener("pointermove", (e) => {
     const r = cv.getBoundingClientRect();
-    tx = ((e.clientX - r.left) / r.width) * 2 - 1;
-    ty = ((e.clientY - r.top) / r.height) * 2 - 1;
+    const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
+    const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
+    energy = Math.min(1, energy + Math.hypot(nx - tx, ny - ty) * 0.8);
+    tx = nx; ty = ny;
     coordsEl.textContent = `x ${tx.toFixed(2)} y ${ty.toFixed(2)}`;
   });
   cv.addEventListener("pointerleave", () => { tx = 0; ty = 0; });
+  cv.addEventListener("pointerdown", () => { energy = 1; yipUntil = performance.now() + 700; });
 
-  let A = 0, B = 0, last = performance.now(), frames = 0, fpsT = last;
-  const R1 = 1, R2 = 2, K2 = 5;
+  let lx = -0.5, ly = -0.7;
+  const light = (nx, ny) => (nx * lx + ny * ly) * 0.28;
+
+  function stamp(x, y, pid, v) {
+    x = Math.floor(x); y = Math.floor(y);
+    if (x < 0 || y < 0 || x >= cols || y >= rows) return;
+    const i = x + y * cols;
+    ids[i] = pid; shade[i] = v;
+  }
+  function ellipse(cx, cy, rx, ry, pid, base) {
+    for (let y = Math.floor(cy - ry); y <= cy + ry; y++)
+      for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+        const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry;
+        if (nx * nx + ny * ny <= 1) stamp(x, y, pid, base - ny * 0.15 + light(nx, ny));
+      }
+  }
+  function inTri(px, py, a, b, c) {
+    const d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+    const u = ((b[1] - c[1]) * (px - c[0]) + (c[0] - b[0]) * (py - c[1])) / d;
+    const v = ((c[1] - a[1]) * (px - c[0]) + (a[0] - c[0]) * (py - c[1])) / d;
+    return u >= 0 && v >= 0 && u + v <= 1;
+  }
+  function tri(a, b, c, pid, base) {
+    const x0 = Math.floor(Math.min(a[0], b[0], c[0])), x1 = Math.max(a[0], b[0], c[0]);
+    const y0 = Math.floor(Math.min(a[1], b[1], c[1])), y1 = Math.max(a[1], b[1], c[1]);
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++)
+        if (inTri(x + 0.5, y + 0.5, a, b, c)) stamp(x, y, pid, base + (y1 - y) / (y1 - y0) * 0.25);
+  }
+
+  const TAILS = 9, ORDER = [4, 3, 5, 2, 6, 1, 7, 0, 8];
+  let nextBlink = 2000, blinkEnd = 0, twitchEnd = 0, nextTwitch = 3500, twitchSide = 1;
+  const sparks = [], tips = [];
+  let last = performance.now(), frames = 0, fpsT = last;
 
   function frame(now) {
     const dt = Math.min(50, now - last); last = now;
-    mx += (tx - mx) * 0.06; my += (ty - my) * 0.06;
-    A += dt * 0.0007 + my * 0.02;
-    B += dt * 0.0004 + mx * 0.02;
+    const t = now / 1000;
+    mx += (tx - mx) * 0.08; my += (ty - my) * 0.08;
+    lx = -0.4 + mx * 0.9; ly = -0.6 + my * 0.9;
+    energy *= 0.965;
+    ids.fill(0);
+    tips.length = 0;
+    const Y = (v) => v + oy;
 
-    const fg = getComputedStyle(root).getPropertyValue("--fg").trim();
-    const size = cols * rows;
-    const out = new Array(size).fill(0);
-    const zb = new Float32Array(size);
-    const K1 = Math.min(cols * K2 * 3 / (8 * (R1 + R2)) * 0.55, rows * K2 * 3 / (8 * (R1 + R2)) * 1.1);
-
-    const cA = Math.cos(A), sA = Math.sin(A), cB = Math.cos(B), sB = Math.sin(B);
-    for (let th = 0; th < 6.283; th += 0.05) {
-      const ct = Math.cos(th), st = Math.sin(th);
-      for (let ph = 0; ph < 6.283; ph += 0.015) {
-        const cp = Math.cos(ph), sp = Math.sin(ph);
-        const cx = R2 + R1 * ct, cy = R1 * st;
-        const x = cx * (cB * cp + sA * sB * sp) - cy * cA * sB;
-        const y = cx * (sB * cp - sA * cB * sp) + cy * cA * cB;
-        const z = K2 + cA * cx * sp + cy * sA;
-        const ooz = 1 / z;
-        const xp = Math.floor(cols / 2 + K1 * ooz * x * 2);
-        const yp = Math.floor(rows / 2 - K1 * ooz * y);
-        // luz que segue o cursor
-        const lx = mx, ly = -my - 0.6, lz = -1;
-        const ll = Math.hypot(lx, ly, lz);
-        const nx = ct * (cB * cp + sA * sB * sp) - st * cA * sB;
-        const ny = ct * (sB * cp - sA * cB * sp) + st * cA * cB;
-        const nz = cA * ct * sp + st * sA;
-        const L = (nx * lx + ny * ly + nz * lz) / ll;
-        if (xp >= 0 && xp < cols && yp >= 0 && yp < rows) {
-          const i = xp + yp * cols;
-          if (ooz > zb[i]) { zb[i] = ooz; out[i] = Math.max(0.02, L); }
-        }
+    ORDER.forEach((k, n) => {
+      const a = (-162 + (144 * k) / (TAILS - 1)) * Math.PI / 180;
+      const dx = Math.cos(a), dy = Math.sin(a);
+      const px = -dy, py = dx;
+      const L = 1 / Math.hypot(dx / 25, dy / 23);
+            const sway = Math.sin(t * 1.7 + k * 0.8) * (0.9 + energy * 3.2);
+      const bx = CX + dx * 2.5, by = Y(28) + dy * 2;
+      const steps = Math.ceil(L * 2);
+      for (let s = 0; s <= steps; s++) {
+        const u = s / steps;
+        const bend = sway * u * u;
+        const cx = bx + dx * u * L + px * bend;
+        const cy = by + dy * u * L + py * bend - 5 * u * u * Math.abs(dx);
+        const r = 0.7 + 3.6 * Math.pow(Math.sin(Math.min(1, u * 1.1) * Math.PI * 0.95 + 0.05), 0.7);
+        for (let y = Math.floor(cy - r); y <= cy + r; y++)
+          for (let x = Math.floor(cx - r); x <= cx + r; x++) {
+            const nx = (x + 0.5 - cx) / r, ny = (y + 0.5 - cy) / r;
+            if (nx * nx + ny * ny <= 1) stamp(x, y, n + 1, 0.35 + 0.75 * u + light(nx, ny));
+          }
+        if (s === steps) tips.push([cx, cy]);
       }
-    }
+    });
+
+    const breath = Math.sin(t * 2.2) * 0.3;
+    const bob = Math.round(Math.sin(t * 2.2 - 0.6) * 0.45);
+    ellipse(CX, Y(25), 6.2, 7.5 + breath, 10, 0.72);
+    ellipse(CX, Y(21 + bob * 0.5), 3.6, 3, 10, 0.95);
+    ellipse(CX - 2.5, Y(32), 1.8, 1.2, 11, 0.8);
+    ellipse(CX + 2.5, Y(32), 1.8, 1.2, 11, 0.8);
+
+    if (now > nextTwitch) { twitchEnd = now + 180; nextTwitch = now + 2500 + Math.random() * 4000; twitchSide = Math.random() < 0.5 ? -1 : 1; }
+    const tw = now < twitchEnd;
+    const hy = 12.5 + bob;
+    const earL = [[33.5 + (tw && twitchSide < 0 ? -1 : 0), Y(hy - 11.5 + (tw && twitchSide < 0 ? 1 : 0))], [32.6, Y(hy - 2)], [39.5, Y(hy - 4)]];
+    const earR = [[46.5 + (tw && twitchSide > 0 ? 1 : 0), Y(hy - 11.5 + (tw && twitchSide > 0 ? 1 : 0))], [47.4, Y(hy - 2)], [40.5, Y(hy - 4)]];
+    tri(earL[0], earL[1], earL[2], 12, 0.85);
+    tri(earR[0], earR[1], earR[2], 12, 0.85);
+    ellipse(CX, Y(hy), 5.5, 5.3, 13, 0.75);
+    ellipse(CX, Y(hy + 2.6), 6.8, 3, 13, 0.8);
+    ellipse(CX, Y(hy + 2.8), 2.4, 1.7, 13, 1.05);
+
+    const st = getComputedStyle(root);
+    const fg = st.getPropertyValue("--fg").trim(), bg = st.getPropertyValue("--bg").trim();
+    const dark = root.dataset.theme === "dark";
+    const fillA = dark ? [0.42, 0.7, 1] : [0.34, 0.16, 0.04];
+    const outA = dark ? 0.2 : 0.92;
 
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = fg;
-    for (let y = 0; y < rows; y++) {
+    const px = (x, y, a) => { ctx.globalAlpha = a; ctx.fillRect(ox + x * cell, y * cell, cell, cell); };
+
+    for (let x = CX - 15; x <= CX + 15; x++) if ((x + 1) % 2) px(x, Y(33), 0.14 * (1 - Math.abs(x - CX) / 16));
+
+    for (let y = 0; y < rows; y++)
       for (let x = 0; x < cols; x++) {
-        const v = out[x + y * cols];
-        if (!v) {
-          // poeira de fundo
-          if (((x * 7 + y * 13) % 29) === 0) { ctx.globalAlpha = 0.18; ctx.fillText("·", x * cw, y * ch); }
+        const i = x + y * cols, id = ids[i];
+        if (!id) {
+          if (((x * 7 + y * 13) % 41) === 0) { ctx.globalAlpha = 0.16; ctx.fillRect(ox + x * cell + cell / 2 - 0.75, y * cell + cell / 2 - 0.75, 1.5, 1.5); }
           continue;
         }
-        const idx = Math.min(chars.length - 1, Math.floor(v * (chars.length - 1)) + 1);
-        ctx.globalAlpha = 0.35 + v * 0.65;
-        ctx.fillText(chars[idx], x * cw, y * ch);
+        const nb = (xx, yy) => (xx < 0 || yy < 0 || xx >= cols || yy >= rows) ? 0 : ids[xx + yy * cols];
+        const n1 = nb(x - 1, y), n2 = nb(x + 1, y), n3 = nb(x, y - 1), n4 = nb(x, y + 1);
+        const edge = !n1 || !n2 || !n3 || !n4 || n1 > id || n2 > id || n3 > id || n4 > id;
+        if (edge) { px(x, y, outA); continue; }
+        const v = Math.max(0, Math.min(0.999, shade[i]));
+        const lvl = Math.max(0, Math.min(2, Math.floor(v * 2.2 + 0.2 + (BAYER[(x & 3) + (y & 3) * 4] - 0.5) * 0.7)));
+        px(x, y, fillA[lvl]);
       }
+
+    [
+      [[34.6, Y(hy - 8.8)], [34.4, Y(hy - 3.2)], [37.8, Y(hy - 4.2)]],
+      [[45.4, Y(hy - 8.8)], [45.6, Y(hy - 3.2)], [42.2, Y(hy - 4.2)]],
+    ].forEach(([a, b, c]) => {
+      for (let y = Math.floor(a[1]); y <= b[1]; y++)
+        for (let x = 33; x <= 47; x++)
+          if (ids[x + y * cols] === 12 && inTri(x + 0.5, y + 0.5, a, b, c)) px(x, y, dark ? 0.28 : 0.6);
+    });
+
+    if (now > nextBlink) { blinkEnd = now + 140; nextBlink = now + 2200 + Math.random() * 3500; }
+    const blink = now < blinkEnd;
+    const ex = Math.max(-1, Math.min(1, Math.round(mx * 1.2)));
+    const eyeY = Math.floor(Y(hy));
+    ctx.fillStyle = dark ? bg : fg;
+    [37 + ex, 42 + ex].forEach((x) => {
+      if (!blink) px(x, eyeY - 1, 1);
+      px(x, eyeY, 1);
+    });
+    px(39, Math.floor(Y(hy + 2.4)), 1); px(40, Math.floor(Y(hy + 2.4)), 1);
+    ctx.fillStyle = fg;
+
+    if (now < yipUntil) {
+      const top = Math.floor(Y(hy - 12));
+      [[CX - 6, top + 1], [CX, top - 1], [CX + 6, top + 1]].forEach(([x, y]) => { if (y >= 0) { px(x, y, 1); px(x, y + 1, 1); } });
+    }
+
+    if (tips.length && Math.random() < 0.08 + energy * 0.4 && sparks.length < 40) {
+      const [sx, sy] = tips[Math.floor(Math.random() * tips.length)];
+      sparks.push({ x: sx + (Math.random() - 0.5) * 2, y: sy, vy: -(0.004 + Math.random() * 0.006), life: 1 });
+    }
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const p = sparks[i];
+      p.y += p.vy * dt; p.x += Math.sin(now / 300 + i) * 0.02; p.life -= dt / 1600;
+      if (p.life <= 0 || p.y < 0) { sparks.splice(i, 1); continue; }
+      px(Math.floor(p.x), Math.floor(p.y), p.life * 0.8);
     }
     ctx.globalAlpha = 1;
 
