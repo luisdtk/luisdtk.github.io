@@ -206,7 +206,7 @@
 
   <div class="hero reveal" style="animation-delay:.08s">
     <canvas id="field"></canvas>
-    <span class="corner tl">fig.01 — kitsune</span>
+    <span class="corner tl">fig.01 — ascii kitsune</span>
     <span class="corner tr" id="fps">—</span>
     <span class="corner bl">move · click</span>
     <span class="corner br" id="coords">x 0.00 y 0.00</span>
@@ -317,7 +317,6 @@ tick(); setInterval(tick, 1000);
   const fpsEl = document.getElementById("fps");
   const coordsEl = document.getElementById("coords");
   const GW = 80, CX = 40;
-  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => v / 16);
   let W, H, cell, cols, rows, oy, ox, ids, shade;
 
   function resize() {
@@ -437,58 +436,53 @@ tick(); setInterval(tick, 1000);
     ellipse(CX + HX, Y(hy + 2.6), 6.8, 3, 13, 0.8);
     ellipse(CX + FX, Y(hy + 2.8), 2.4, 1.7, 13, 1.05);
 
-    const st = getComputedStyle(root);
-    const fg = st.getPropertyValue("--fg").trim(), bg = st.getPropertyValue("--bg").trim();
-    const dark = root.dataset.theme === "dark";
-    const fillA = dark ? [0.42, 0.7, 1] : [0.34, 0.16, 0.04];
-    const outA = dark ? 0.2 : 0.92;
-
+    const fg = getComputedStyle(root).getPropertyValue("--fg").trim();
+    const CH = " .,-~:;=!*#$@";
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = fg;
-    const px = (x, y, a) => { ctx.globalAlpha = a; ctx.fillRect(ox + x * cell, y * cell, cell, cell); };
+    ctx.font = `500 ${Math.round(cell * 1.2)}px 'JetBrains Mono', monospace`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const put = (x, y, c, a) => { ctx.globalAlpha = a; ctx.fillText(c, ox + x * cell + cell / 2, y * cell + cell / 2); };
 
-    for (let x = CX - 15; x <= CX + 15; x++) if ((x + 1) % 2) px(x, Y(33), 0.14 * (1 - Math.abs(x - CX) / 16));
-
-    for (let y = 0; y < rows; y++)
-      for (let x = 0; x < cols; x++) {
-        const i = x + y * cols, id = ids[i];
-        if (!id) {
-          if (((x * 7 + y * 13) % 41) === 0) { ctx.globalAlpha = 0.16; ctx.fillRect(ox + x * cell + cell / 2 - 0.75, y * cell + cell / 2 - 0.75, 1.5, 1.5); }
-          continue;
-        }
-        const nb = (xx, yy) => (xx < 0 || yy < 0 || xx >= cols || yy >= rows) ? 0 : ids[xx + yy * cols];
-        const n1 = nb(x - 1, y), n2 = nb(x + 1, y), n3 = nb(x, y - 1), n4 = nb(x, y + 1);
-        const edge = !n1 || !n2 || !n3 || !n4 || n1 > id || n2 > id || n3 > id || n4 > id;
-        if (edge) { px(x, y, outA); continue; }
-        const v = Math.max(0, Math.min(0.999, shade[i]));
-        const lvl = Math.max(0, Math.min(2, Math.floor(v * 2.2 + 0.2 + (BAYER[(x & 3) + (y & 3) * 4] - 0.5) * 0.7)));
-        px(x, y, fillA[lvl]);
-      }
-
+    if (now > nextBlink) { blinkEnd = now + 140; nextBlink = now + 2200 + Math.random() * 3500; }
+    const blink = now < blinkEnd;
+    const eyeY = Math.floor(Y(hy));
+    const noseY = Math.floor(Y(hy + 2.4));
+    const hole = new Set();
+    [37 + FX, 42 + FX].forEach((x) => { hole.add(x + eyeY * cols); if (!blink) hole.add(x + (eyeY - 1) * cols); });
+    hole.add(39 + FX + noseY * cols); hole.add(40 + FX + noseY * cols);
+    const inner = new Set();
     [
       [[34.6 + HX, Y(hy - 8.8 + tilt)], [34.4 + HX, Y(hy - 3.2)], [37.8 + HX, Y(hy - 4.2)]],
       [[45.4 + HX, Y(hy - 8.8 - tilt)], [45.6 + HX, Y(hy - 3.2)], [42.2 + HX, Y(hy - 4.2)]],
     ].forEach(([a, b, c]) => {
       for (let y = Math.floor(a[1]); y <= b[1]; y++)
         for (let x = 31; x <= 49; x++)
-          if (ids[x + y * cols] === 12 && inTri(x + 0.5, y + 0.5, a, b, c)) px(x, y, dark ? 0.28 : 0.6);
+          if (ids[x + y * cols] === 12 && inTri(x + 0.5, y + 0.5, a, b, c)) inner.add(x + y * cols);
     });
 
-    if (now > nextBlink) { blinkEnd = now + 140; nextBlink = now + 2200 + Math.random() * 3500; }
-    const blink = now < blinkEnd;
-    const ex = FX;
-    const eyeY = Math.floor(Y(hy));
-    ctx.fillStyle = dark ? bg : fg;
-    [37 + ex, 42 + ex].forEach((x) => {
-      if (!blink) px(x, eyeY - 1, 1);
-      px(x, eyeY, 1);
-    });
-    px(39 + FX, Math.floor(Y(hy + 2.4)), 1); px(40 + FX, Math.floor(Y(hy + 2.4)), 1);
-    ctx.fillStyle = fg;
+    for (let x = CX - 15; x <= CX + 15; x++) if ((x + 1) % 2) put(x, Y(33), ".", 0.35 * (1 - Math.abs(x - CX) / 16));
+
+    for (let y = 0; y < rows; y++)
+      for (let x = 0; x < cols; x++) {
+        const i = x + y * cols, id = ids[i];
+        if (!id) {
+          if (((x * 7 + y * 13) % 41) === 0) put(x, y, "·", 0.18);
+          continue;
+        }
+        if (hole.has(i)) continue;
+        if (inner.has(i)) { put(x, y, ".", 0.4); continue; }
+        const nb = (xx, yy) => (xx < 0 || yy < 0 || xx >= cols || yy >= rows) ? 0 : ids[xx + yy * cols];
+        const n1 = nb(x - 1, y), n2 = nb(x + 1, y), n3 = nb(x, y - 1), n4 = nb(x, y + 1);
+        const edge = !n1 || !n2 || !n3 || !n4 || n1 > id || n2 > id || n3 > id || n4 > id;
+        if (edge) { put(x, y, ".", 0.3); continue; }
+        const v = Math.max(0, Math.min(0.999, (shade[i] - 0.05) / 1.05));
+        put(x, y, CH[2 + Math.floor(v * (CH.length - 2))], 0.5 + v * 0.5);
+      }
 
     if (now < yipUntil) {
       const top = Math.floor(Y(hy - 12));
-      [[CX - 6, top + 1], [CX, top - 1], [CX + 6, top + 1]].forEach(([x, y]) => { if (y >= 0) { px(x, y, 1); px(x, y + 1, 1); } });
+      [[CX - 6, top + 1], [CX, top - 1], [CX + 6, top + 1]].forEach(([x, y]) => { if (y >= 0) put(x, y + 1, "!", 1); });
     }
 
     if (tips.length && Math.random() < 0.08 + energy * 0.4 && sparks.length < 40) {
@@ -499,7 +493,7 @@ tick(); setInterval(tick, 1000);
       const p = sparks[i];
       p.y += p.vy * dt; p.x += Math.sin(now / 300 + i) * 0.02; p.life -= dt / 1600;
       if (p.life <= 0 || p.y < 0) { sparks.splice(i, 1); continue; }
-      px(Math.floor(p.x), Math.floor(p.y), p.life * 0.8);
+      put(Math.floor(p.x), Math.floor(p.y), p.life > 0.5 ? "*" : "'", p.life * 0.9);
     }
     ctx.globalAlpha = 1;
 
