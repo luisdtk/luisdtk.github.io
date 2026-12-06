@@ -334,16 +334,17 @@ tick(); setInterval(tick, 1000);
   }
   resize(); addEventListener("resize", resize);
 
-  let tx = 0, ty = 0, mx = 0, my = 0, energy = 0, yipUntil = 0;
+  let tx = 0, ty = 0, mx = 0, my = 0, energy = 0, yipUntil = 0, hover = false;
+  let look = 0, lookTarget = 0, nextLook = 1500;
   cv.addEventListener("pointermove", (e) => {
     const r = cv.getBoundingClientRect();
     const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
     const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
     energy = Math.min(1, energy + Math.hypot(nx - tx, ny - ty) * 0.8);
-    tx = nx; ty = ny;
+    tx = nx; ty = ny; hover = true;
     coordsEl.textContent = `x ${tx.toFixed(2)} y ${ty.toFixed(2)}`;
   });
-  cv.addEventListener("pointerleave", () => { tx = 0; ty = 0; });
+  cv.addEventListener("pointerleave", () => { tx = 0; ty = 0; hover = false; });
   cv.addEventListener("pointerdown", () => { energy = 1; yipUntil = performance.now() + 700; });
 
   let lx = -0.5, ly = -0.7;
@@ -387,6 +388,10 @@ tick(); setInterval(tick, 1000);
     mx += (tx - mx) * 0.08; my += (ty - my) * 0.08;
     lx = -0.4 + mx * 0.9; ly = -0.6 + my * 0.9;
     energy *= 0.965;
+    if (hover) lookTarget = Math.max(-1, Math.min(1, tx * 1.6));
+    else if (now > nextLook) { lookTarget = [-1, -0.6, 0, 0.6, 1][Math.floor(Math.random() * 5)]; nextLook = now + 1200 + Math.random() * 2600; }
+    look += (lookTarget - look) * Math.min(1, dt * 0.006);
+    const HX = Math.round(look * 1.4), FX = Math.round(look * 2.4), tilt = Math.round(look * 0.6);
     ids.fill(0);
     tips.length = 0;
     const Y = (v) => v + oy;
@@ -424,13 +429,13 @@ tick(); setInterval(tick, 1000);
     if (now > nextTwitch) { twitchEnd = now + 180; nextTwitch = now + 2500 + Math.random() * 4000; twitchSide = Math.random() < 0.5 ? -1 : 1; }
     const tw = now < twitchEnd;
     const hy = 12.5 + bob;
-    const earL = [[33.5 + (tw && twitchSide < 0 ? -1 : 0), Y(hy - 11.5 + (tw && twitchSide < 0 ? 1 : 0))], [32.6, Y(hy - 2)], [39.5, Y(hy - 4)]];
-    const earR = [[46.5 + (tw && twitchSide > 0 ? 1 : 0), Y(hy - 11.5 + (tw && twitchSide > 0 ? 1 : 0))], [47.4, Y(hy - 2)], [40.5, Y(hy - 4)]];
+    const earL = [[33.5 + HX + (tw && twitchSide < 0 ? -1 : 0), Y(hy - 11.5 + tilt + (tw && twitchSide < 0 ? 1 : 0))], [32.6 + HX, Y(hy - 2)], [39.5 + HX, Y(hy - 4)]];
+    const earR = [[46.5 + HX + (tw && twitchSide > 0 ? 1 : 0), Y(hy - 11.5 - tilt + (tw && twitchSide > 0 ? 1 : 0))], [47.4 + HX, Y(hy - 2)], [40.5 + HX, Y(hy - 4)]];
     tri(earL[0], earL[1], earL[2], 12, 0.85);
     tri(earR[0], earR[1], earR[2], 12, 0.85);
-    ellipse(CX, Y(hy), 5.5, 5.3, 13, 0.75);
-    ellipse(CX, Y(hy + 2.6), 6.8, 3, 13, 0.8);
-    ellipse(CX, Y(hy + 2.8), 2.4, 1.7, 13, 1.05);
+    ellipse(CX + HX, Y(hy), 5.5, 5.3, 13, 0.75);
+    ellipse(CX + HX, Y(hy + 2.6), 6.8, 3, 13, 0.8);
+    ellipse(CX + FX, Y(hy + 2.8), 2.4, 1.7, 13, 1.05);
 
     const st = getComputedStyle(root);
     const fg = st.getPropertyValue("--fg").trim(), bg = st.getPropertyValue("--bg").trim();
@@ -461,24 +466,24 @@ tick(); setInterval(tick, 1000);
       }
 
     [
-      [[34.6, Y(hy - 8.8)], [34.4, Y(hy - 3.2)], [37.8, Y(hy - 4.2)]],
-      [[45.4, Y(hy - 8.8)], [45.6, Y(hy - 3.2)], [42.2, Y(hy - 4.2)]],
+      [[34.6 + HX, Y(hy - 8.8 + tilt)], [34.4 + HX, Y(hy - 3.2)], [37.8 + HX, Y(hy - 4.2)]],
+      [[45.4 + HX, Y(hy - 8.8 - tilt)], [45.6 + HX, Y(hy - 3.2)], [42.2 + HX, Y(hy - 4.2)]],
     ].forEach(([a, b, c]) => {
       for (let y = Math.floor(a[1]); y <= b[1]; y++)
-        for (let x = 33; x <= 47; x++)
+        for (let x = 31; x <= 49; x++)
           if (ids[x + y * cols] === 12 && inTri(x + 0.5, y + 0.5, a, b, c)) px(x, y, dark ? 0.28 : 0.6);
     });
 
     if (now > nextBlink) { blinkEnd = now + 140; nextBlink = now + 2200 + Math.random() * 3500; }
     const blink = now < blinkEnd;
-    const ex = Math.max(-1, Math.min(1, Math.round(mx * 1.2)));
+    const ex = FX;
     const eyeY = Math.floor(Y(hy));
     ctx.fillStyle = dark ? bg : fg;
     [37 + ex, 42 + ex].forEach((x) => {
       if (!blink) px(x, eyeY - 1, 1);
       px(x, eyeY, 1);
     });
-    px(39, Math.floor(Y(hy + 2.4)), 1); px(40, Math.floor(Y(hy + 2.4)), 1);
+    px(39 + FX, Math.floor(Y(hy + 2.4)), 1); px(40 + FX, Math.floor(Y(hy + 2.4)), 1);
     ctx.fillStyle = fg;
 
     if (now < yipUntil) {
