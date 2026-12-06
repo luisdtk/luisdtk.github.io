@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&display=swap" rel="stylesheet" />
 <script>
-  // aplica o tema salvo antes de renderizar (evita "flash")
+
   (function () {
     var t = localStorage.getItem("theme");
     if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
@@ -53,7 +53,6 @@
   ::selection { background: var(--sel); color: var(--sel-fg); }
   a { color: inherit; text-decoration: none; }
 
-  /* grade de fundo com cruzinhas */
   .grid-bg {
     position: fixed; inset: 0; z-index: -1; pointer-events: none;
     background-image:
@@ -70,7 +69,6 @@
     padding: 56px 0 40px;
   }
 
-  /* ---------- header ---------- */
   header {
     display: flex; align-items: baseline; justify-content: space-between;
     gap: 16px; flex-wrap: wrap;
@@ -95,7 +93,6 @@
   }
   .toggle:hover { border-color: var(--fg); }
 
-  /* ---------- hero canvas ---------- */
   .hero {
     margin-top: 36px;
     position: relative;
@@ -114,7 +111,6 @@
   .hero .bl { bottom: 0; left: 0; }
   .hero .br { bottom: 0; right: 0; }
 
-  /* ---------- bio ---------- */
   .bio { margin-top: 28px; display: grid; gap: 4px; }
   .chip {
     display: inline-flex; align-items: center; gap: 5px;
@@ -131,7 +127,6 @@
   }
   @keyframes pulse { 50% { opacity: .25; } }
 
-  /* ---------- sections ---------- */
   section { margin-top: 48px; }
   h2 {
     font-size: 11px; font-weight: 400; color: var(--muted);
@@ -153,7 +148,6 @@
   .work-meta { color: var(--muted); font-size: 11px; text-align: right; white-space: nowrap; }
   .arrow { display: inline-block; transition: transform .25s, color .25s; }
 
-  /* terminal */
   .term {
     border: 1px solid var(--faint); border-radius: 4px; padding: 12px 14px;
     font-size: 12px; background: var(--chip); min-height: 150px;
@@ -168,7 +162,6 @@
     font: inherit; caret-color: var(--fg);
   }
 
-  /* ---------- footer ---------- */
   footer {
     margin-top: 64px; padding-top: 16px; border-top: 1px solid var(--faint);
     display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
@@ -182,7 +175,6 @@
   }
   .views .num { color: var(--fg); font-variant-numeric: tabular-nums; }
 
-  /* entrada suave */
   .reveal { opacity: 0; transform: translateY(6px); animation: in .7s ease forwards; }
   @keyframes in { to { opacity: 1; transform: none; } }
 
@@ -247,14 +239,12 @@
 <div class="views" title="page views"><span>●</span><span class="num" id="views">···</span><span>views</span></div>
 
 <script>
-/* ============================================================
-   EDITE AQUI — seus links e projetos
-   ============================================================ */
+
 const CONFIG = {
   email:    "luissbck@hotmail.com",
   github:   "https://github.com/luisdtk",
   linkedin: "https://www.linkedin.com/in/luissdtk/",
-  // namespace único para o contador de views (troque por algo seu)
+
   counterNamespace: "luisfellipe-site",
   work: [
     { title: "project one",   desc: "short description of what it does", meta: "2026", url: "#" },
@@ -281,7 +271,6 @@ CONFIG.work.forEach((w, i) => {
   wl.appendChild(li);
 });
 
-/* ---------- tema ---------- */
 const root = document.documentElement;
 document.getElementById("theme").onclick = () => {
   const t = root.dataset.theme === "dark" ? "light" : "dark";
@@ -289,7 +278,6 @@ document.getElementById("theme").onclick = () => {
   localStorage.setItem("theme", t);
 };
 
-/* ---------- relógio (horário de NY) ---------- */
 const clock = document.getElementById("clock");
 const fmt = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
@@ -297,7 +285,6 @@ const fmt = new Intl.DateTimeFormat("en-US", {
 const tick = () => (clock.textContent = fmt.format(new Date()));
 tick(); setInterval(tick, 1000);
 
-/* ---------- contador de views ---------- */
 (async function views() {
   const el = document.getElementById("views");
   const animate = (n) => {
@@ -310,7 +297,6 @@ tick(); setInterval(tick, 1000);
     requestAnimationFrame(step);
   };
   try {
-    // conta só 1 view por sessão do navegador
     const counted = sessionStorage.getItem("viewed");
     const action = counted ? "" : "/up";
     const r = await fetch(`https://api.counterapi.dev/v1/${CONFIG.counterNamespace}/views${action}`, { signal: AbortSignal.timeout(4000) });
@@ -319,14 +305,12 @@ tick(); setInterval(tick, 1000);
     sessionStorage.setItem("viewed", "1");
     animate(d.count ?? 0);
   } catch {
-    // fallback offline: contador local
     const n = +(localStorage.getItem("localViews") || 0) + (sessionStorage.getItem("viewedLocal") ? 0 : 1);
     localStorage.setItem("localViews", n); sessionStorage.setItem("viewedLocal", "1");
     animate(n);
   }
 })();
 
-/* ---------- toro ASCII interativo ---------- */
 (function field() {
   const cv = document.getElementById("field");
   const ctx = cv.getContext("2d");
